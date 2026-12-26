@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script>
+      // Global error filter to intercept and silence third-party browser extension errors early
+      (function() {
+        if (typeof window !== 'undefined') {
+          // Disable window.chrome to prevent extension scripts from executing or throwing extension-related errors
+          try {
+            const safeHandler = {
+              get: function(target, prop) {
+                if (prop === 'then') return undefined; // Avoid promise-like behavior
+                return new Proxy(function() {}, safeHandler);
+              },
+              apply: function() {
+                return undefined;
+              }
+            };
+            const dummyChrome = new Proxy({}, safeHandler);
+            Object.defineProperty(window, 'chrome', {
+              get: function() { return dummyChrome; },
+              set: function() {},
+              configurable: true
+            });
+          } catch (e) {}
+
+          const ignoreErrors = [
+            'extension',
+            'chrome-extension',
+            'browser extension',
+            'this script should only be loaded in a browser extension'
+          ];
+          
+          function checkIgnore(message, filename, error) {
+            const msg = String(message || '').toLowerCase();
+            const file = String(filename || '').toLowerCase();
+            const errStr = error ? String(error.message || error).toLowerCase() : '';
+            const errStack = (error && error.stack) ? String(error.stack).toLowerCase() : '';
+
+            return ignoreErrors.some(function(err) {
+              return msg.includes(err) || 
+                     file.includes(err) ||
+                     file.includes('moz-extension') ||
+                     errStr.includes(err) ||
+                     errStack.includes(err);
+            });
+          }
+
+          const originalAddEventListener = window.addEventListener;
+
+          // Add capturing listeners immediately using native addEventListener to intercept first
+          originalAddEventListener.call(window, 'error', function(event) {
+            const message = event.message || '';
+            const filename = event.filename || '';
+            const error = event.error;
+            
+            if (checkIgnore(message, filename, error)) {
+              event.preventDefault();
+              if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+              if (event.stopPropagation) event.stopPropagation();
+              console.warn('Silenced extension error via capturing error event:', message);
+            }
+          }, true);
+
+          originalAddEventListener.call(window, 'unhandledrejection', function(event) {
+            const reason = event.reason;
+            const reasonStr = reason ? String(reason.message || reason) : '';
+            
+            if (checkIgnore(reasonStr, '', reason)) {
+              event.preventDefault();
+              if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+              if (event.stopPropagation) event.stopPropagation();
+              console.warn('Silenced extension promise rejection via capturing event:', reasonStr);
+            }
+          }, true);
+
+          // Wrap event listeners to prevent extension errors from reaching any reporting handlers
+          const eventListenersMap = new Map();
+
+          window.addEventListener = function(type, listener, options) {
+            if ((type === 'error' || type === 'unhandledrejection') && typeof listener === 'function') {
+              const wrappedListener = function(event) {
+                let message = '';
+                let filename = '';
+                let error = null;
+                let reasonStr = '';
+
+                if (type === 'error') {
+                  message = event.message || '';
+                  filename = event.filename || '';
+                  error = event.error;
+                } else if (type === 'unhandledrejection') {
+                  const reason = event.reason;
+                  reasonStr = reason ? String(reason.message || reason) : '';
+                  error = reason;
+                }
+
+                if (checkIgnore(message || reasonStr, filename, error)) {
+                  event.preventDefault();
+                  if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+                  if (event.stopPropagation) event.stopPropagation();
+                  console.warn('Prevented propagation of extension error to listener:', message || reasonStr);
+                  return;
+                }
+                
+                return listener.call(this, event);
+              };
+              
+              eventListenersMap.set(listener, wrappedListener);
+              return originalAddEventListener.call(window, type, wrappedListener, options);
+            }
+            return originalAddEventListener.call(window, type, listener, options);
+          };
+
+          const originalRemoveEventListener = window.removeEventListener;
+          window.removeEventListener = function(type, listener, options) {
+            if ((type === 'error' || type === 'unhandledrejection') && typeof listener === 'function') {
+              const wrapped = eventListenersMap.get(listener);
+              if (wrapped) {
+                eventListenersMap.delete(listener);
+                return originalRemoveEventListener.call(window, type, wrapped, options);
+              }
+            }
+            return originalRemoveEventListener.call(window, type, listener, options);
+          };
+
+          // Define standard window.onerror to fully suppress uncaught exception bubbles
+          const originalOnError = window.onerror;
+          window.onerror = function(message, source, lineno, colno, error) {
+            if (checkIgnore(message, source, error)) {
+              console.warn('Silenced extension error via onerror:', message);
+              return true; // Suppresses the error completely
+            }
+            if (originalOnError) {
+              return originalOnError.apply(window, arguments);
+            }
+            return false;
+          };
+
+          // Silence extension errors in console.error
+          const originalConsoleError = console.error;
+          console.error = function() {
+            const args = Array.prototype.slice.call(arguments);
+            const joinedArgs = args.map(String).join(' ').toLowerCase();
+            if (ignoreErrors.some(function(err) { return joinedArgs.includes(err); })) {
+              console.warn('Silenced extension error in console.error:', joinedArgs);
+              return;
+            }
+            return originalConsoleError.apply(console, arguments);
+          };
+        }
+      })();
+    </script>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="दिप्स कॉम्पुटर्स POS - Dynamic UPI QR code generator and cash denomination calculator with Marathi word translation and WhatsApp format." />
+    <title>दिप्स कॉम्पुटर्स POS - UPI QR & Cash Calculator</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

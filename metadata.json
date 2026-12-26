@@ -1,0 +1,6 @@
+{
+  "name": "UPI Calculator QR Code",
+  "description": "A mobile-optimized calculator that dynamically generates UPI payment QR codes with a 2-minute expiration timer and payment confirmation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
